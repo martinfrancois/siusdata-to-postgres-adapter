@@ -56,7 +56,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-junit-jupiter:2.0.5")
     testImplementation("org.testcontainers:testcontainers-postgresql:2.0.5")
     testImplementation("org.testcontainers:testcontainers-toxiproxy:2.0.5")
-    testImplementation("org.awaitility:awaitility:4.3.0")
+    testImplementation("org.awaitility:awaitility:4.4.0")
     testImplementation("net.jqwik:jqwik:1.10.2")
     testRuntimeOnly("net.jqwik:jqwik-engine:1.10.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
