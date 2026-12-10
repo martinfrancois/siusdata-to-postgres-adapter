@@ -10,7 +10,7 @@ import java.util.Optional;
  */
 final class TestImages {
 
-    private static final DockerImageName DEFAULT_POSTGRES = DockerImageName.parse("postgres:18.7");
+    private static final DockerImageName DEFAULT_POSTGRES = DockerImageName.parse("postgres:19.0");
 
     /** CI sets this property to run the integration tests once per PostgreSQL major version. */
     static final DockerImageName POSTGRES = Optional.ofNullable(System.getProperty("siusdata.postgresImage"))
