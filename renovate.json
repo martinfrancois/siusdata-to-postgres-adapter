@@ -38,6 +38,14 @@
   },
   "packageRules": [
     {
+      "description": "JSON-java uses YYYYMMDD releases. Maven reads the date as a major version, so the default limit of 500 hides updates across calendar gaps.",
+      "matchDatasources": ["maven"],
+      "matchPackageNames": ["org.json:json"],
+      "matchCurrentVersion": "/^[0-9]{8}$/",
+      "allowedVersions": "/^[0-9]{8}$/",
+      "maxMajorIncrement": 0
+    },
+    {
       "description": "Merge eligible non-major updates after checks pass; keep unrelated dependencies separate.",
       "matchUpdateTypes": [
         "minor",

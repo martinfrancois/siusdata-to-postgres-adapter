@@ -46,7 +46,7 @@ dependencies {
     implementation("de.siegmar:fastcsv:4.4.1")
 
     // JSON Handling
-    implementation("org.json:json:20250517")
+    implementation("org.json:json:20260814")
 
     // Testing
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
