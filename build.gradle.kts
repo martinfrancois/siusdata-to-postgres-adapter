@@ -32,7 +32,7 @@ val jqfAgent = configurations.create("jqfAgent") {
 
 dependencies {
     // Utilities
-    implementation("com.google.guava:guava:33.7.2-jre")
+    implementation("com.google.guava:guava:33.8.0-jre")
 
     // DB connection
     implementation("org.postgresql:postgresql:42.7.15")  // PostgreSQL JDBC Driver
