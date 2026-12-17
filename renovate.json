@@ -152,6 +152,21 @@
         "ghcr.io/shopify/toxiproxy"
       ],
       "overrideDatasource": "custom.toxiproxy-ghcr"
+    },
+    {
+      "description": "The setup-java steps in ci.yml install the JDK for the Java 21 toolchain in build.gradle.kts. Renovate's java-version datasource has no release dates, so under minimumReleaseAgeBehaviour timestamp-required its updates would stay pending forever. Look the JDK up through the temurin-21 custom datasource instead. The versioning reads Adoptium's names, such as 21.0.13+100000002.0.LTS for 21.0.13.1+2, and compares their build numbers. setup-java takes a version only, so there is no digest to pin.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "java-jdk"
+      ],
+      "matchFileNames": [
+        ".github/workflows/ci.yml"
+      ],
+      "overrideDatasource": "custom.temurin-21",
+      "pinDigests": false,
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+(?<build>\\d+)(?:\\.0\\.LTS)?$"
     }
   ],
   "customManagers": [
@@ -170,6 +185,13 @@
     }
   ],
   "customDatasources": {
+    "temurin-21": {
+      "description": "Adoptium's dated GA builds of Temurin 21. Newer feature releases are left out: 21 is the minimum Java version the README promises, so raising it is a decision rather than an update, and ci.yml already tests every newer LTS.",
+      "defaultRegistryUrlTemplate": "https://api.adoptium.net/v3/assets/version/%5B21,22%29?architecture=x64&image_type=jdk&jvm_impl=hotspot&os=linux&page_size=50&vendor=eclipse&release_type=ga",
+      "transformTemplates": [
+        "{\"releases\": [$.{\"version\": version_data.semver, \"releaseTimestamp\": timestamp}]}"
+      ]
+    },
     "toxiproxy-ghcr": {
       "description": "GitHub's newest 100 package-version records for ghcr.io/shopify/toxiproxy. Every exact semantic-version tag becomes a release with the record's created_at as its release timestamp and the record's manifest digest; architecture-suffixed tags, v2.x aliases and latest are left out.",
       "defaultRegistryUrlTemplate": "https://api.github.com/users/shopify/packages/container/toxiproxy/versions?per_page=100",
