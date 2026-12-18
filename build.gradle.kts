@@ -146,6 +146,10 @@ testing {
                 implementation(project())
                 implementation("edu.berkeley.cs.jqf:jqf-junit5:$jqfVersion")
                 implementation("edu.berkeley.cs.jqf:jqf-generator-quickcheck:$jqfVersion")
+                // Workaround: JQF depends on an older Jackson than this BOM.
+                // JqfJacksonTest fails once JQF brings this version by itself, and then this line can go:
+                // https://github.com/martinfrancois/siusdata-to-postgres-adapter/issues/349
+                implementation(platform("com.fasterxml.jackson:jackson-bom:2.23.1"))
             }
             targets.all {
                 testTask.configure {
