@@ -147,7 +147,7 @@
       "enabled": false
     },
     {
-      "description": "Toxiproxy publishes its image only on GHCR, and Renovate's docker datasource reads release timestamps from Docker Hub alone, so under minimumReleaseAgeBehaviour timestamp-required a toxiproxy update would stay pending forever. Look the image up through the toxiproxy-ghcr custom datasource instead, which reads the same tags from GitHub's container package API together with each version's created_at timestamp, so the seven-day minimumReleaseAge applies to this image like to every other dependency.",
+      "description": "Toxiproxy publishes its image only on GHCR, and Renovate's docker datasource reads release timestamps from Docker Hub alone, so under minimumReleaseAgeBehaviour timestamp-required a toxiproxy update would stay pending forever. Look the image up through the toxiproxy-ghcr custom datasource instead, which reads the same tags from GitHub's container package API together with each version's created_at timestamp, so the default seven-day minimumReleaseAge applies to this image.",
       "matchPackageNames": [
         "ghcr.io/shopify/toxiproxy"
       ],
@@ -167,6 +167,16 @@
       "overrideDatasource": "custom.temurin-21",
       "pinDigests": false,
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+(?<build>\\d+)(?:\\.0\\.LTS)?$"
+    },
+    {
+      "description": "Artifacts in org.apache.* groups wait 10 days instead of 7. Renovate dates a Maven release by the Last-Modified time of its POM on Maven Central, which for Apache projects is the upload to Apache's staging repository before the release vote. The vote normally runs at least 72 hours, so 7 days from that date is only about 4 days after the release. Security updates still skip the wait through vulnerabilityAlerts.",
+      "matchDatasources": [
+        "maven"
+      ],
+      "matchPackageNames": [
+        "org.apache.**"
+      ],
+      "minimumReleaseAge": "10 days"
     }
   ],
   "customManagers": [

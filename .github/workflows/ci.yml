@@ -85,8 +85,8 @@ jobs:
   # The PostgreSQL versions to test come from endoflife.date too: every major
   # from 15 upward, the oldest the README supports. Each major runs at its
   # newest minor release, or at the minor before it while the newest is
-  # younger than seven days, the same wait renovate.json gives every other
-  # dependency. A major whose first release is that young joins a week later.
+  # younger than seven days, the default wait in renovate.json. A major whose
+  # first release is that young joins a week later.
   postgres:
     name: postgres
     runs-on: ubuntu-26.04
