@@ -172,16 +172,35 @@ tasks.check {
     dependsOn(testing.suites.named("fuzzTest"))
 }
 
+// A campaign clears its corpus directory first, so it reads the inputs of the last campaign from a copy.
+val savedFuzzInputs = tasks.register<Sync>("savedFuzzInputs") {
+    from(fuzzResults) {
+        include("*/*/corpus/*")
+    }
+    into(layout.buildDirectory.dir("fuzz-saved-inputs"))
+}
+
 tasks.register<Test>("fuzz") {
     description = "Runs a coverage-guided JQF campaign on every @FuzzTest method. " +
-        "-PfuzzDuration=10m sets the time per method, -PfuzzRepro=<file> replays one saved input instead."
+        "-PfuzzDuration=10m sets the time per method in s, m or h, -PfuzzRepro=<file> replays one saved input instead."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     // The campaign writes its corpus into the directory that fuzzTest replays, so the replay has to come first.
     mustRunAfter("fuzzTest")
+    dependsOn(savedFuzzInputs)
     useFuzzTestSuite()
     systemProperty("jqf.fuzz", "true")
     systemProperty("jqf.fuzz.duration", providers.gradleProperty("fuzzDuration").getOrElse("60s"))
-    providers.gradleProperty("fuzzRepro").orNull?.let { systemProperty("jqf.repro", file(it).absolutePath) }
+    val repro = providers.gradleProperty("fuzzRepro").orNull
+    if (repro != null) {
+        systemProperty("jqf.repro", file(repro).absolutePath)
+    } else {
+        systemProperty("fuzz.savedInputs", savedFuzzInputs.get().destinationDir.absolutePath)
+    }
+    // Stops at the first failure. JQF keeps the exception of every failing trial, so a frequent failure would
+    // otherwise fill the memory during a long campaign.
+    systemProperty("jqf.ei.EXIT_ON_CRASH", "true")
+    // SavedInputsExtension writes the current input instead, once it is complete.
+    systemProperty("jqf.ei.LOG_CURRENT_INPUT", "false")
     // Zest otherwise redraws a full-screen status view, which a Gradle log cannot show.
     systemProperty("jqf.ei.QUIET_MODE", "true")
     // The agent measures the branch coverage that guides Zest. Without it the campaign is random input only.

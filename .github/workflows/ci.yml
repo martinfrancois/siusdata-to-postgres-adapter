@@ -157,7 +157,8 @@ jobs:
           --tests 'ch.fmartin.*IntegrationTest'
           -PtestPostgresImage="$POSTGRES_IMAGE"
 
-  # Replay saved inputs independently so every regression blocks the required check.
+  # Replay saved inputs independently so every regression blocks the required check. The output stays
+  # visible, because every saved input passed on main: a failure comes from a later change.
   replay:
     name: replay
     runs-on: ubuntu-26.04
@@ -191,13 +192,15 @@ jobs:
       - name: Replay saved inputs
         run: ./gradlew fuzzTest --no-daemon
 
-  # Random campaigns report findings without blocking the required test check.
-  # Only main saves the corpus, so pull requests cannot change later replay inputs.
+  # A short random campaign that reports findings without blocking the required test check.
+  # continuous-fuzzing.yml fuzzes main and saves the corpus, so pull requests cannot change later
+  # replay inputs.
   fuzz:
     name: fuzz
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
-    # FUZZ_DURATION for each @FuzzTest method plus 15 minutes for the build and
-    # the replay, so this has to grow with the duration and with every new method.
+    # FUZZ_DURATION for each @FuzzTest method plus 15 minutes for the build, so this and the limit of
+    # the fuzz step have to grow with the duration and with every new method.
     timeout-minutes: 20
     env:
       FUZZ_DURATION: 5m
@@ -215,29 +218,29 @@ jobs:
         with:
           distribution: temurin
           java-version: "21.0.13+100000002.0.LTS"
+      # Without a build scan, because a scan is public and shows the input and the stack trace of a finding.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          build-scan-publish: true
-          build-scan-terms-of-use-url: https://gradle.com/terms-of-service
-          build-scan-terms-of-use-agree: "yes"
+      - name: Compile the fuzz tests
+        run: ./gradlew fuzzTestClasses --no-daemon
+      # Not shown, because the output of a finding can describe a vulnerability that main has too.
       - name: Fuzz each @FuzzTest method for ${{ env.FUZZ_DURATION }}
-        run: ./gradlew fuzz --no-daemon -PfuzzDuration="$FUZZ_DURATION"
-      # A failing campaign still saves the corpus it built; the failing inputs sit apart from it.
-      - name: Save the corpus
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/fuzz-results/**/corpus
-          key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
-      # ./gradlew fuzz -PfuzzRepro=<file> --tests '<class>.<method>' replays a downloaded input.
-      - name: Upload the inputs that failed
-        if: failure()
+        id: fuzz
+        # Ends an input that never returns before the job times out, which would skip the next steps.
+        timeout-minutes: 10
+        run: ./gradlew fuzz --no-daemon -PfuzzDuration="$FUZZ_DURATION" >"$RUNNER_TEMP/output.log" 2>&1
+      - name: Encrypt the finding
+        if: ${{ !cancelled() && steps.fuzz.outcome == 'failure' }}
+        run: >
+          scripts/fuzz-findings/encrypt "$RUNNER_TEMP/finding.cms" "$RUNNER_TEMP/output.log"
+          build/fuzz-results build/test-results/fuzz
+      - name: Upload the encrypted finding
+        if: ${{ !cancelled() && steps.fuzz.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fuzz-failures
-          path: build/fuzz-results/**/failures
-          if-no-files-found: ignore
+          name: fuzz-finding-pull-request
+          path: ${{ runner.temp }}/finding.cms
+          if-no-files-found: error
 
   # The ruleset on main requires a status check whose context is exactly "test".
   # The matrix legs are named "build (Java N)" and "integration (postgres:N)", so

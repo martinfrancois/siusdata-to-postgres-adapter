@@ -4,6 +4,7 @@ import com.pholser.junit.quickcheck.From;
 import de.siegmar.fastcsv.reader.CsvRecord;
 import edu.berkeley.cs.jqf.junit5.FuzzTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.helpers.NOPLogger;
 
 import java.io.IOException;
@@ -28,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code ./gradlew fuzz} runs a campaign. {@code ./gradlew check} replays the corpus the last campaign
  * saved and the inputs under {@value #REGRESSION_INPUTS}, where failing inputs go once they are fixed.
  */
+@ExtendWith(SavedInputsExtension.class)
 class SiusDataToPostgresAdapterFuzzTest {
 
     private static final String REGRESSION_INPUTS = "src/fuzzTest/regression/everyLineWithAllFieldsFillsEveryColumn";

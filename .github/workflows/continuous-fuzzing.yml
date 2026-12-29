@@ -1,0 +1,115 @@
+name: Continuous fuzzing
+# Fuzzes main without a break: each run that finds nothing starts the next one. A run that fails does
+# not, so a broken build cannot loop. The next push or the schedule then starts it again. The schedule
+# alone is not enough, because GitHub can delay or drop scheduled runs.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+# One run at a time on main. GitHub keeps only the newest waiting run, so runs cannot pile up.
+concurrency:
+  group: continuous-fuzzing-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  fuzz:
+    name: fuzz main
+    # Not in forks, where the runs would go on until someone stops them.
+    if: github.repository == 'martinfrancois/siusdata-to-postgres-adapter' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    # FUZZ_DURATION for each @FuzzTest method plus 30 minutes for the build and the other steps. GitHub
+    # stops a job after 360 minutes, so with a second method FUZZ_DURATION has to shrink. The limit of
+    # the fuzz step has to cover all methods too.
+    timeout-minutes: 330
+    env:
+      FUZZ_DURATION: 5h
+    steps:
+      # Keeps checkout's hint about 'master' out of the log, as in the build job of ci.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: init.defaultBranch
+          GIT_CONFIG_VALUE_0: main
+        with:
+          persist-credentials: false
+      - name: Set up Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21.0.13+100000002.0.LTS"
+      # Without a build scan, because a scan is public and shows the input and the stack trace of a finding.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Compile the fuzz tests
+        run: ./gradlew fuzzTestClasses --no-daemon
+      - name: Restore the corpus of the last campaign
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/fuzz-results/**/corpus
+          key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-corpus-
+      # Not shown, because the output of a finding can describe a vulnerability that is not fixed yet.
+      - name: Fuzz each @FuzzTest method for ${{ env.FUZZ_DURATION }}
+        id: fuzz
+        # Ends an input that never returns before the job times out, which would skip the next steps.
+        timeout-minutes: 310
+        run: ./gradlew fuzz --no-daemon -PfuzzDuration="$FUZZ_DURATION" >"$RUNNER_TEMP/output.log" 2>&1
+      # Only a campaign without a finding, so every saved input passed and a replay reveals no open finding.
+      - name: Save the corpus
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/fuzz-results/**/corpus
+          key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Encrypt the finding
+        if: ${{ !cancelled() && steps.fuzz.outcome == 'failure' }}
+        run: >
+          scripts/fuzz-findings/encrypt "$RUNNER_TEMP/finding.cms" "$RUNNER_TEMP/output.log"
+          build/fuzz-results build/test-results/fuzz
+      - name: Upload the encrypted finding
+        if: ${{ !cancelled() && steps.fuzz.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-finding-jqf
+          path: ${{ runner.temp }}/finding.cms
+          if-no-files-found: error
+
+  # The only job with write access to issues, so nothing that the fuzzer runs can use that access.
+  report:
+    name: report findings
+    needs: fuzz
+    if: always() && needs.fuzz.result == 'failure'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      # Keeps checkout's hint about 'master' out of the log, as in the build job of ci.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: init.defaultBranch
+          GIT_CONFIG_VALUE_0: main
+        with:
+          persist-credentials: false
+      - name: Open an issue for each new finding
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/fuzz-findings/report
+
+  continue:
+    name: start the next run
+    needs: fuzz
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run continuous-fuzzing.yml --repo "$GITHUB_REPOSITORY" --ref main
