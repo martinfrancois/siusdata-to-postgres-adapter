@@ -60,7 +60,7 @@ The start numbers in the test fixtures under `src/test/resources` are meaningles
 - `log_type` is 3 on ordinary shots and 12 on the hand-modified rows in `_mod` files. `manual_status` is 0 on ordinary shots and 2 on those same rows.
 - `log_event_id` counts up through a match but is not unique. In `20250930.csv` the value 16 occurs on seven different lanes, and 68 of the 85 values repeat. The adapter stores it as `bigint` and never uses it as a key: the primary key of `siusdata_shots` is a generated `id`, and `file_progress` is keyed by file name. So the repeats do not matter.
 - `light_phase_time_span` is the time since the light phase changed, in hundredths of a second, according to the independent parser. The fixture values confirm hundredths, not a decimal: in `20250930.csv` the first two shots are 29.89 s apart by their clock time, their `light_phase_time_span` values are `319.20` and `349.9`, and 349.9 read as 349 seconds and 9 hundredths gives that same 29.89 s gap, while reading it as the decimal 349.9 gives 30.70. The adapter stores the field as text unchanged, so this makes no difference to what is stored, but a reader who treats the column as a number should read it as `seconds.hundredths`, not a decimal.
-- `relay` is 0 in the fixtures. SIUS states on its support forum that the relay field is kept only for compatibility and is no longer used; relays are managed in SIUSRank (see references.md).
+- `relay` is 0 on ordinary shots and 65535 on some hand-modified (`log_type=12`) rows in the fixtures. SIUS states on its support forum that the relay field is kept only for compatibility and is no longer used; relays are managed in SIUSRank (see references.md).
 
 ## The date column
 

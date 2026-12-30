@@ -912,7 +912,7 @@ public class SiusDataToPostgresAdapterIntegrationTest {
 
     /**
      * Every individual SIUSData export in src/test/resources/stresstest/individual, 20 result files
-     * with 25385 shots plus the sidecar files, goes through the real parser and the real database.
+     * with 25386 shots plus the sidecar files, goes through the real parser and the real database.
      * Each result file must end up with one row per line and a file_progress entry that says so;
      * the sidecar files must leave no trace.
      */
