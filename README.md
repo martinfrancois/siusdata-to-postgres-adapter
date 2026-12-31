@@ -352,7 +352,7 @@ You need to tell the application where to find the CSV files and how to connect 
     - Check that you're using the correct path to the application file.
 - **No Data in the Database**:
     - Verify that the SIUS system is saving CSV files in the correct folder.
-    - Check that the filenames of the CSV files start with 8 digits and end with `.csv`.
+    - Check that the filenames of the CSV files start with 8 digits and end with `.csv`. The adapter skips `_stl.csv` and `_mod.csv` files. See [SIUSData format](docs/siusdata-format.md).
 - **Database Connection Errors**:
     - Confirm your PostgreSQL credentials and that the database service is running.
     - If the application stops with `No suitable driver`, make sure `POSTGRESQL_URL` starts with `jdbc:postgresql://`.
@@ -417,7 +417,7 @@ If you run a Gotify server, you can receive the same error alerts there:
     - Regularly back up your PostgreSQL database to prevent data loss.
 - **Security**:
     - Keep your database credentials secure.
-    - Do not share your Pushbullet API key.
+    - Keep both `PUSHBULLET_API_KEY` and `GOTIFY_TOKEN` private.
 
 ## Limitations
 
