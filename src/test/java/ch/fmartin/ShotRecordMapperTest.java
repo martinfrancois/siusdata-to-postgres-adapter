@@ -10,29 +10,21 @@ import org.slf4j.Logger;
 
 import java.io.IOException;
 import java.io.StringReader;
-import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.startsWith;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 class ShotRecordMapperTest {
 
@@ -224,37 +216,63 @@ class ShotRecordMapperTest {
         assertNotNull(exception);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void testInsertRecordIntoDatabase(boolean inTime) throws SQLException, IOException {
+        PreparedStatement stmt = mock(PreparedStatement.class);
+
+        mapper.populateInsertStatement(stmt, shotRecord("100000", inTime), "20210000.csv");
+
+        verify(stmt).setString(1, "20210000.csv");
+        verify(stmt).setInt(2, 101);
+        verify(stmt).setString(3, "10.5");
+        verify(stmt).setInt(4, 2);
+        verify(stmt).setInt(5, 3);
+        verify(stmt).setString(6, "10");
+        verify(stmt).setString(7, "9.8");
+        verify(stmt).setString(8, "00:16:40");
+        verify(stmt).setBoolean(9, true);
+        verify(stmt).setString(10, "-1.2");
+        verify(stmt).setString(11, "3.4");
+        verify(stmt).setBoolean(12, inTime);
+        verify(stmt).setString(13, "11");
+        verify(stmt).setBoolean(14, !inTime);
+        verify(stmt).setBoolean(15, false);
+        verify(stmt).setInt(16, 14);
+        verify(stmt).setInt(17, 15);
+        verify(stmt).setInt(18, 16);
+        verify(stmt).setInt(19, 17);
+        verify(stmt).setInt(20, 18);
+        verify(stmt).setInt(21, 19);
+        verify(stmt).setLong(22, 3_000_000_000L);
+        verify(stmt).setInt(23, 21);
+        verify(stmt).setTimestamp(24, Timestamp.valueOf("2021-01-01 00:16:40"));
+        verify(stmt).setInt(25, 23);
+        verify(stmt).setInt(26, 24);
+        verify(stmt).setInt(27, 25);
+        verify(stmt).setInt(28, 26);
+        verify(stmt).setInt(29, 27);
+        verifyNoMoreInteractions(stmt);
+    }
+
     @Test
-    void testInsertRecordIntoDatabase() throws SQLException, IOException {
-        // given
-        Connection mockConnection = mock(Connection.class);
-        PreparedStatement mockStatement = mock(PreparedStatement.class);
-        when(mockConnection.prepareStatement(anyString())).thenReturn(mockStatement);
+    void invalidDateBindsNullTimestamp() throws SQLException, IOException {
+        PreparedStatement stmt = mock(PreparedStatement.class);
 
-        String[] fields = {
-                "1", "Score", "2", "3", "4", "5", "6", "1",
-                "8", "9", "0", "11", "12", "13", "14", "15",
-                "16", "17", "18", "19", "20", "21", "100000",
-                "23", "24", "25", "26", "27", "28"
-        };
-        String csvLine = String.join(";", fields);
+        mapper.populateInsertStatement(stmt, shotRecord("invalid", true), "20210000.csv");
 
-        List<CsvRecord> csvRecords = new ArrayList<>();
-        try (CsvReader<CsvRecord> csv = CsvReader.builder().fieldSeparator(';').ofCsvRecord(new StringReader(csvLine))) {
-            for (final CsvRecord csvRecord : csv) {
-                csvRecords.add(csvRecord);
-            }
+        verify(stmt).setNull(24, Types.TIMESTAMP);
+    }
+
+    private static CsvRecord shotRecord(String date, boolean inTime) throws IOException {
+        // Across both rows each of the four boolean columns has a distinct pair of values.
+        String row = String.join(";",
+                "101", "10.5", "2", "3", "10", "9.8", "00:16:40", "1",
+                "-1.2", "3.4", inTime ? "1" : "0", "11", inTime ? "0" : "1", "0",
+                "14", "15", "16", "17", "18", "19", "3000000000", "21", date,
+                "23", "24", "25", "26", "27");
+        try (CsvReader<CsvRecord> csv = CsvReader.builder().fieldSeparator(';').ofCsvRecord(new StringReader(row))) {
+            return csv.iterator().next();
         }
-        CsvRecord csvRecord = csvRecords.getFirst();
-
-        // when
-        mapper.populateInsertStatement(mockStatement, csvRecord, "20210000.csv");
-
-        // then
-        verify(mockStatement, atLeastOnce()).setInt(anyInt(), anyInt());
-        verify(mockStatement, atLeastOnce()).setString(anyInt(), anyString());
-        verify(mockStatement, atLeastOnce()).setBoolean(anyInt(), anyBoolean());
-        verify(mockStatement, atLeastOnce()).setLong(anyInt(), anyLong());
-        verify(mockStatement, atLeastOnce()).setTimestamp(anyInt(), any(Timestamp.class));
     }
 }
