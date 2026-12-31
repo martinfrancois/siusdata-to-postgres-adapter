@@ -197,15 +197,9 @@ public class SiusDataToPostgresAdapterPropertyTest {
         int year = Integer.parseInt(yearString.substring(0, 4));
         Instant base = LocalDateTime.of(year, 1, 1, 0, 0).atZone(ZoneId.systemDefault()).toInstant();
         Instant instant = base.plusMillis(numeric * 10L);
-        // Timestamp holds epoch milliseconds in a long; an instant past that range must come back as null.
-        boolean fitsInTimestamp;
-        try {
-            Math.multiplyExact(instant.getEpochSecond(), 1000L);
-            fitsInTimestamp = true;
-        } catch (ArithmeticException e) {
-            fitsInTimestamp = false;
-        }
-        if (fitsInTimestamp) {
+        // Every instant in PostgreSQL's narrower range also fits in epoch milliseconds.
+        int localYear = LocalDateTime.ofInstant(instant, ZoneId.systemDefault()).getYear();
+        if (localYear >= -4712 && localYear <= 294276) {
             Assertions.assertEquals(Timestamp.from(instant), timestamp);
         } else {
             Assertions.assertNull(timestamp);

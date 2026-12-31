@@ -14,7 +14,10 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -201,6 +204,38 @@ class ShotRecordMapperTest {
         // then: the same result on every JDK, logged and stored as NULL like a non-numeric value
         assertNull(timestamp);
         verify(logger).error(startsWith("Invalid Date value '" + dateValue + "'"), any(ArithmeticException.class));
+    }
+
+    @Test
+    void rejectsOverflowInTheFractionOfTheLastEpochSecond() {
+        Instant instant = Instant.ofEpochSecond(Long.MAX_VALUE / 1000, 900_000_000);
+        String value = intervalsSince2021(instant);
+
+        assertThrows(ArithmeticException.class, instant::toEpochMilli);
+        assertNull(mapper.calculateTimestamp(value, "20210000.csv"));
+        verify(logger).error(startsWith("Invalid Date value '" + value + "'"), any(ArithmeticException.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-4713, 294277})
+    void rejectsYearsOutsidePostgresTimestampRange(int year) {
+        Instant instant = LocalDateTime.of(year, 7, 1, 12, 0).atZone(ZoneId.systemDefault()).toInstant();
+        String value = intervalsSince2021(instant);
+
+        assertNull(mapper.calculateTimestamp(value, "20210000.csv"));
+        verify(logger).error(startsWith("Invalid Date value '" + value + "'"), any(ArithmeticException.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-4712, 294276})
+    void acceptsPostgresBoundaryYears(int year) {
+        Instant instant = LocalDateTime.of(year, 1, 1, 0, 0).atZone(ZoneId.systemDefault()).toInstant();
+        assertEquals(Timestamp.from(instant), mapper.calculateTimestamp(intervalsSince2021(instant), "20210000.csv"));
+    }
+
+    private static String intervalsSince2021(Instant instant) {
+        Instant start = LocalDateTime.of(2021, 1, 1, 0, 0).atZone(ZoneId.systemDefault()).toInstant();
+        return Long.toString(Duration.between(start, instant).toMillis() / 10);
     }
 
     @Test
