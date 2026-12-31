@@ -78,9 +78,21 @@ class Notifier {
 
     private void postJson(String serviceName, String endpoint, String authHeader, String authValue,
                           JSONObject json, String readErrorMessage) {
+        URL url;
+        try {
+            url = URI.create(endpoint).toURL();
+        } catch (IllegalArgumentException | IOException e) {
+            // A URI syntax error can include credentials from the configured URL.
+            url = null;
+        }
+        if (url == null || !("http".equalsIgnoreCase(url.getProtocol()) || "https".equalsIgnoreCase(url.getProtocol()))
+                || url.getHost().isEmpty()) {
+            logger.error("Invalid {} notification URL. Expected an HTTP or HTTPS URL with a host.", serviceName);
+            return;
+        }
+
         HttpURLConnection conn = null;
         try {
-            URL url = URI.create(endpoint).toURL();
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
             conn.setRequestProperty(authHeader, authValue);
