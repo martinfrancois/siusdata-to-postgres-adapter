@@ -152,20 +152,21 @@ class ShotRecordMapper {
             int year = Integer.parseInt(yearStr);
 
             LocalDateTime startOfYear = LocalDateTime.of(year, 1, 1, 0, 0, 0, 0);
-            Instant startOfYearInstant = startOfYear.atZone(ZoneId.systemDefault()).toInstant();
+            ZoneId zone = ZoneId.systemDefault();
+            Instant startOfYearInstant = startOfYear.atZone(zone).toInstant();
 
             // Add the milliseconds
             Instant calculatedInstant = startOfYearInstant.plusMillis(millisecondsToAdd);
 
-            // This guard is for malformed input only. Field 23 counts hundredths of a second since
-            // 1 January of the file's year, so a real export stays far inside long and Instant. Only
-            // garbage input can reach the overflow that Timestamp.from would hit, because Timestamp
-            // keeps epoch milliseconds in a long. Such a row gets NULL and a log line instead of a
-            // wrong date or an exception that would send the file into the retry loop.
-            Math.multiplyExact(calculatedInstant.getEpochSecond(), 1000L);
-
-            // Convert to Timestamp
-            return Timestamp.from(calculatedInstant);
+            // Check the fractional second too. Timestamp can wrap before the driver sees the value.
+            long epochMillis = calculatedInstant.toEpochMilli();
+            // PostgreSQL TIMESTAMP stores local years 4713 BC (ISO -4712) through 294276 AD.
+            // Reject a bad field here so one out-of-range insert cannot keep the whole file retrying.
+            int localYear = calculatedInstant.atZone(zone).getYear();
+            if (localYear < -4712 || localYear > 294276) {
+                throw new ArithmeticException("Year " + localYear + " outside PostgreSQL TIMESTAMP range");
+            }
+            return new Timestamp(epochMillis);
         } catch (NumberFormatException | ArithmeticException e) {
             notifier.logError("Invalid Date value '" + dateValue + "': " + e.getMessage(), e);
             return null;
