@@ -24,6 +24,9 @@ A pull request that closes an issue its author doesn't hold, or one that another
 
 ## Run the checks
 
+Install a JDK 21 toolchain to build from source. Gradle requests Java 21 specifically.
+Running the published JAR only requires a Java 21 or newer runtime.
+
 ```bash
 ./gradlew build
 ```
