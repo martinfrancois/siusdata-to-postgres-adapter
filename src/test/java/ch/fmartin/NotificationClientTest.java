@@ -5,6 +5,8 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 
 import java.io.IOException;
@@ -74,8 +76,10 @@ class NotificationClientTest {
         return requests.get(0);
     }
 
-    @Test
-    void pushbulletPostsANoteWithTheAccessToken() {
+    @ParameterizedTest
+    @ValueSource(ints = {200, 201})
+    void pushbulletPostsANoteWithTheAccessToken(int status) {
+        responseStatus = status;
         Notifier notifier = notifier("secret-token", null, null, 5);
         notifier.setPushbulletEndpoint(baseUrl() + "/v2/pushes");
 

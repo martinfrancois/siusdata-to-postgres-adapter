@@ -1,9 +1,15 @@
 package ch.fmartin;
 
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.lenient;
@@ -34,6 +40,29 @@ class NotifierTest {
 
         // then
         verify(logger).debug("Pushbullet API key not set. Skipping notification.");
+    }
+
+    @Test
+    void testSendPushbulletNotification_BlankApiKeyMakesNoRequest() throws IOException {
+        AtomicInteger requests = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            requests.incrementAndGet();
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            notifier = new Notifier(logger, "   ", null, null, AdapterConfiguration.DEFAULT_GOTIFY_PRIORITY);
+            notifier.setPushbulletEndpoint("http://127.0.0.1:" + server.getAddress().getPort() + "/v2/pushes");
+
+            notifier.sendPushbulletNotification("title", "message");
+
+            assertEquals(0, requests.get());
+            verify(logger).debug("Pushbullet API key not set. Skipping notification.");
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test

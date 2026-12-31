@@ -44,60 +44,17 @@ class Notifier {
      * @param message The message body of the notification.
      */
     void sendPushbulletNotification(String title, String message) {
-        if (pushbulletApiKey == null || pushbulletApiKey.isEmpty()) {
+        if (pushbulletApiKey == null || pushbulletApiKey.isBlank()) {
             logger.debug("Pushbullet API key not set. Skipping notification.");
             return;
         }
 
-        HttpURLConnection conn = null;
-        try {
-            URL url = URI.create(pushbulletEndpoint).toURL();
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("POST");
-            conn.setRequestProperty("Access-Token", pushbulletApiKey);
-            conn.setRequestProperty("Content-Type", "application/json");
-            conn.setDoOutput(true);
-
-            // Create the JSON payload
-            JSONObject json = new JSONObject();
-            json.put("type", "note");
-            json.put("title", title);
-            json.put("body", message);
-
-            // Using try-with-resources for OutputStream
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(json.toString().getBytes(StandardCharsets.UTF_8));
-            }
-
-            int responseCode = conn.getResponseCode();
-            if (responseCode != 200) {
-                logger.error("Failed to send Pushbullet notification. Response Code: {}", responseCode);
-
-                InputStream errorStream = conn.getErrorStream();
-                if (errorStream != null) {
-                    // Using try-with-resources for BufferedReader to read the error response body
-                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(errorStream, StandardCharsets.UTF_8))) {
-                        StringBuilder responseBody = new StringBuilder();
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            responseBody.append(line);
-                        }
-                        logger.error("Response body: {}", responseBody.toString());
-                    } catch (IOException e) {
-                        logger.error("Error reading response body: {}", e.getMessage(), e);
-                    }
-                }
-            } else {
-                logger.debug("Pushbullet notification sent successfully.");
-            }
-
-        } catch (IOException e) {
-            logger.error("Error sending Pushbullet notification: {}", e.getMessage(), e);
-        } finally {
-            if (conn != null) {
-                conn.disconnect();
-            }
-        }
+        JSONObject json = new JSONObject();
+        json.put("type", "note");
+        json.put("title", title);
+        json.put("body", message);
+        postJson("Pushbullet", pushbulletEndpoint, "Access-Token", pushbulletApiKey, json,
+                "Error reading response body: {}");
     }
 
     void sendGotifyNotification(String title, String message) {
@@ -110,48 +67,52 @@ class Notifier {
             return;
         }
 
+        String endpoint = gotifyUrl.endsWith("/") ? gotifyUrl + "message" : gotifyUrl + "/message";
+        JSONObject json = new JSONObject();
+        json.put("title", title);
+        json.put("message", message);
+        json.put("priority", gotifyPriority);
+        postJson("Gotify", endpoint, "X-Gotify-Key", gotifyToken, json,
+                "Error reading Gotify response body: {}");
+    }
+
+    private void postJson(String serviceName, String endpoint, String authHeader, String authValue,
+                          JSONObject json, String readErrorMessage) {
         HttpURLConnection conn = null;
         try {
-            String endpoint = gotifyUrl.endsWith("/") ? gotifyUrl + "message" : gotifyUrl + "/message";
             URL url = URI.create(endpoint).toURL();
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
-            conn.setRequestProperty("X-Gotify-Key", gotifyToken);
+            conn.setRequestProperty(authHeader, authValue);
             conn.setRequestProperty("Content-Type", "application/json");
             conn.setDoOutput(true);
-
-            JSONObject json = new JSONObject();
-            json.put("title", title);
-            json.put("message", message);
-            json.put("priority", gotifyPriority);
 
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(json.toString().getBytes(StandardCharsets.UTF_8));
             }
 
             int responseCode = conn.getResponseCode();
-            if (responseCode < 200 || responseCode >= 300) {
-                logger.error("Failed to send Gotify notification. Response Code: {}", responseCode);
-
-                InputStream errorStream = conn.getErrorStream();
-                if (errorStream != null) {
-                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(errorStream, StandardCharsets.UTF_8))) {
-                        StringBuilder responseBody = new StringBuilder();
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            responseBody.append(line);
-                        }
-                        logger.error("Response body: {}", responseBody.toString());
-                    } catch (IOException e) {
-                        logger.error("Error reading Gotify response body: {}", e.getMessage(), e);
-                    }
-                }
-            } else {
-                logger.debug("Gotify notification sent successfully.");
+            if (responseCode >= 200 && responseCode < 300) {
+                logger.debug(serviceName + " notification sent successfully.");
+                return;
             }
 
+            logger.error("Failed to send " + serviceName + " notification. Response Code: {}", responseCode);
+            InputStream errorStream = conn.getErrorStream();
+            if (errorStream != null) {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(errorStream, StandardCharsets.UTF_8))) {
+                    StringBuilder responseBody = new StringBuilder();
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        responseBody.append(line);
+                    }
+                    logger.error("Response body: {}", responseBody.toString());
+                } catch (IOException e) {
+                    logger.error(readErrorMessage, e.getMessage(), e);
+                }
+            }
         } catch (IOException e) {
-            logger.error("Error sending Gotify notification: {}", e.getMessage(), e);
+            logger.error("Error sending " + serviceName + " notification: {}", e.getMessage(), e);
         } finally {
             if (conn != null) {
                 conn.disconnect();
