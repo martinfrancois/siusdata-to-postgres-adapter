@@ -205,7 +205,7 @@ The instructions for setting this up differ slightly for the **JAR file version*
     - Check **"Allow task to be run on demand"**.
     - Check **"If the task fails, restart every:"** and set it to `1 minute`.
     - Set **"Attempt to restart up to:"** `5` times.
-    - Check **"If the task is already running, then the following rule applies:"** and select **"Stop the existing instance"**.
+    - Check **"If the task is already running, then the following rule applies:"** and select **"Do not start a new instance"**. The one-minute trigger then restarts the adapter only if it has stopped.
     - Click **"OK"**.
 8. **Save the Task**:
     - You may be prompted to enter your Windows user password to create the task with the specified security options.
