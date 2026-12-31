@@ -177,13 +177,14 @@ class NotificationClientTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"gotify.example.com", "https://bad host", "file:///tmp", "http:/missing-host"})
+    @ValueSource(strings = {"gotify.example.com", "https://bad host", "file:///tmp", "http:/missing-host",
+            "http://127.0.0.1:65536"})
     void gotifyLogsAnInvalidUrlInsteadOfThrowing(String url) {
         Notifier notifier = notifier(null, url, "app-token", 5);
 
         notifier.sendGotifyNotification("Title", "Body text");
 
         assertTrue(requests.isEmpty());
-        verify(logger).error("Invalid {} notification URL. Expected an HTTP or HTTPS URL with a host.", "Gotify");
+        verify(logger).error("Invalid {} notification URL. Expected an HTTP or HTTPS URL with a host and a valid port.", "Gotify");
     }
 }

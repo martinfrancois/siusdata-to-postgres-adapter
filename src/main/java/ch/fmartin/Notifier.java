@@ -86,8 +86,8 @@ class Notifier {
             url = null;
         }
         if (url == null || !("http".equalsIgnoreCase(url.getProtocol()) || "https".equalsIgnoreCase(url.getProtocol()))
-                || url.getHost().isEmpty()) {
-            logger.error("Invalid {} notification URL. Expected an HTTP or HTTPS URL with a host.", serviceName);
+                || url.getHost().isEmpty() || url.getPort() > 65535) {
+            logger.error("Invalid {} notification URL. Expected an HTTP or HTTPS URL with a host and a valid port.", serviceName);
             return;
         }
 
