@@ -13,6 +13,7 @@ import java.nio.file.WatchService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.UnaryOperator;
 
 /**
@@ -31,6 +32,10 @@ public class SiusDataToPostgresAdapter {
     private final String directoryToWatch;
     private final Notifier notifier;
     private final DirectoryWatcher directoryWatcher;
+
+    private final AtomicBoolean shutdownStarted = new AtomicBoolean();
+    // Package-private so tests can check that it is deregistered
+    volatile Thread shutdownHook;
 
     /**
      * Default constructor that initializes all dependencies internally.
@@ -134,7 +139,9 @@ public class SiusDataToPostgresAdapter {
             logger.info("Monitoring directory: {}", directoryPath.toAbsolutePath());
 
             // Add shutdown hook for graceful shutdown
-            Runtime.getRuntime().addShutdownHook(new Thread(this::shutdown));
+            Thread hook = new Thread(this::shutdown);
+            Runtime.getRuntime().addShutdownHook(hook);
+            shutdownHook = hook;
 
             // Process existing CSV files upon startup
             directoryWatcher.processExistingFiles(directoryPath);
@@ -158,9 +165,14 @@ public class SiusDataToPostgresAdapter {
     }
 
     /**
-     * Shuts down the application gracefully.
+     * Shuts down the application gracefully. Only the first call has an effect.
      */
     void shutdown() {
+        if (!shutdownStarted.compareAndSet(false, true)) {
+            return;
+        }
+        removeShutdownHook();
+
         logger.info("Shutting down application...");
         // Mark shutdown to allow running tasks to terminate promptly
         directoryWatcher.stopRetrying();
@@ -199,6 +211,21 @@ public class SiusDataToPostgresAdapter {
         }
 
         logger.info("Application shutdown complete.");
+    }
+
+    /**
+     * Deregisters the shutdown hook, so the JVM no longer holds a reference to this adapter.
+     */
+    private void removeShutdownHook() {
+        Thread hook = shutdownHook;
+        if (hook == null || hook == Thread.currentThread()) {
+            return;
+        }
+        try {
+            Runtime.getRuntime().removeShutdownHook(hook);
+        } catch (IllegalStateException e) {
+            // The JVM is already shutting down, so the hook can no longer be removed
+        }
     }
 
     public boolean isInitialized() {

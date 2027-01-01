@@ -3,19 +3,27 @@ package ch.fmartin;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.nio.file.FileSystems;
+import java.nio.file.Path;
 import java.nio.file.WatchService;
+import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 public class SiusDataToPostgresAdapterTest {
@@ -83,5 +91,40 @@ public class SiusDataToPostgresAdapterTest {
 
         // then
         verify(logger).error("Error closing watch service: Test exception", exception);
+    }
+
+    @Test
+    void testShutdown_SecondCallHasNoEffect() throws IOException {
+        // when
+        adapter.shutdown();
+        adapter.shutdown();
+
+        // then
+        verify(watchService, times(1)).close();
+        verify(dataSource, times(1)).close();
+        verify(logger, times(1)).info("Shutting down application...");
+    }
+
+    @Test
+    void testShutdown_DeregistersShutdownHook(@TempDir Path directory) throws Exception {
+        // given
+        AdapterConfiguration configuration = new AdapterConfiguration(directory.toString(),
+                "jdbc:postgresql://localhost/testdb", "user", "password", null, null, null,
+                AdapterConfiguration.DEFAULT_GOTIFY_PRIORITY);
+        adapter = new SiusDataToPostgresAdapter(logger, Executors.newSingleThreadExecutor(), dataSource,
+                FileSystems.getDefault().newWatchService(), configuration);
+        Thread adapterThread = new Thread(adapter::start);
+        adapterThread.start();
+        await().atMost(Duration.ofSeconds(10)).until(adapter::isWatching);
+        Thread hook = adapter.shutdownHook;
+        assertNotNull(hook);
+
+        // when
+        adapter.shutdown();
+        adapterThread.join(10000);
+
+        // then
+        assertFalse(adapterThread.isAlive());
+        assertFalse(Runtime.getRuntime().removeShutdownHook(hook), "shutdown() should have removed the hook");
     }
 }
