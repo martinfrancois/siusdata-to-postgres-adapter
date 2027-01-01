@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 /**
  * Sends real HTTP requests from the two notification clients to a stub server and checks what
@@ -174,6 +175,31 @@ class NotificationClientTest {
 
         assertTrue(requests.isEmpty());
         verify(logger).error(eq("Error sending Gotify notification: {}"), anyString(), any(IOException.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"secret-token\n", "secret-token\r\n", "secret\ntoken"})
+    void pushbulletLogsATokenWithLineBreaksInsteadOfThrowing(String token) {
+        Notifier notifier = notifier(token, null, null, 5);
+        notifier.setPushbulletEndpoint(baseUrl() + "/v2/pushes");
+
+        notifier.sendPushbulletNotification("Title", "Body text");
+
+        assertTrue(requests.isEmpty());
+        verify(logger).error("Invalid {} token. It must not contain line breaks.", "Pushbullet");
+        verifyNoMoreInteractions(logger);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"secret-token\n", "secret-token\r\n", "secret\ntoken"})
+    void gotifyLogsATokenWithLineBreaksInsteadOfThrowing(String token) {
+        Notifier notifier = notifier(null, baseUrl(), token, 5);
+
+        notifier.sendGotifyNotification("Title", "Body text");
+
+        assertTrue(requests.isEmpty());
+        verify(logger).error("Invalid {} token. It must not contain line breaks.", "Gotify");
+        verifyNoMoreInteractions(logger);
     }
 
     @ParameterizedTest

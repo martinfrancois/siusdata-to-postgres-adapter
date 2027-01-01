@@ -123,6 +123,9 @@ class Notifier {
                     logger.error(readErrorMessage, e.getMessage(), e);
                 }
             }
+        } catch (IllegalArgumentException e) {
+            // The exception message contains the token, so it must not be logged.
+            logger.error("Invalid {} token. It must not contain line breaks.", serviceName);
         } catch (IOException e) {
             logger.error("Error sending " + serviceName + " notification: {}", e.getMessage(), e);
         } finally {
