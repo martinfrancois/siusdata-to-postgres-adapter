@@ -7,12 +7,23 @@ import org.slf4j.Logger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ShotFileImporterTest {
@@ -58,5 +69,63 @@ class ShotFileImporterTest {
 
         // then
         assertEquals("Test exception", exception.getMessage());
+    }
+
+    @Test
+    void testProcessFile_PreservesOriginalExceptionWhenRollbackAndAutoCommitResetFail() throws Exception {
+        // given
+        Path filePath = Path.of("src/test/resources/reproduction/20250928.csv");
+        PreparedStatement insertStmt = mock(PreparedStatement.class);
+        Connection conn = mockConnection(insertStmt, 38);
+
+        SQLException original = new SQLException("original");
+        SQLException rollbackFailure = new SQLException("rollback failed");
+        SQLException resetFailure = new SQLException("reset failed");
+        when(insertStmt.executeUpdate()).thenThrow(original);
+        doThrow(rollbackFailure).when(conn).rollback();
+        doThrow(resetFailure).when(conn).setAutoCommit(true);
+
+        // when
+        SQLException thrown = assertThrows(SQLException.class, () -> importer.processFile(filePath));
+
+        // then
+        assertSame(original, thrown);
+        assertEquals(List.of(rollbackFailure, resetFailure), List.of(thrown.getSuppressed()));
+    }
+
+    @Test
+    void testProcessFile_LogsWarningWhenAutoCommitResetFailsAfterCommit() throws Exception {
+        // given
+        Path filePath = Path.of("src/test/resources/reproduction/20250928.csv");
+        PreparedStatement insertStmt = mock(PreparedStatement.class);
+        Connection conn = mockConnection(insertStmt, 38, 39);
+
+        SQLException resetFailure = new SQLException("reset failed");
+        doThrow(resetFailure).when(conn).setAutoCommit(true);
+
+        // when
+        importer.processFile(filePath);
+
+        // then
+        verify(conn).commit();
+        verify(conn, never()).rollback();
+        verify(logger).warn("Failed to restore auto-commit for file {}: {}", "20250928.csv", "reset failed", resetFailure);
+    }
+
+    private Connection mockConnection(PreparedStatement insertStmt, Integer firstLastLine, Integer... nextLastLines)
+            throws SQLException {
+        Connection conn = mock(Connection.class);
+        PreparedStatement selectProgressStmt = mock(PreparedStatement.class);
+        ResultSet progressRs = mock(ResultSet.class);
+        when(dataSource.getConnection()).thenReturn(conn);
+        when(conn.isValid(anyInt())).thenReturn(true);
+        when(conn.createStatement()).thenReturn(mock(Statement.class));
+        when(conn.prepareStatement(startsWith("SELECT last_processed_line"))).thenReturn(selectProgressStmt);
+        when(selectProgressStmt.executeQuery()).thenReturn(progressRs);
+        when(progressRs.next()).thenReturn(true);
+        when(progressRs.getInt("last_processed_line")).thenReturn(firstLastLine, nextLastLines);
+        when(conn.prepareStatement(ShotRecordMapper.INSERT_SIUSDATA_SHOT_SQL)).thenReturn(insertStmt);
+        when(conn.prepareStatement(startsWith("INSERT INTO file_progress"))).thenReturn(mock(PreparedStatement.class));
+        return conn;
     }
 }
