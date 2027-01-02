@@ -52,6 +52,7 @@ class ShotFileImporter {
                 }
 
                 boolean transactionStarted = false;
+                Exception primaryException = null;
 
                 try {
                     // Retrieve last processed line
@@ -104,16 +105,33 @@ class ShotFileImporter {
                     logger.info("Successfully processed {} records from file: {}", processedCount, fileNameWithExtension);
 
                 } catch (Exception e) {
+                    primaryException = e;
                     if (transactionStarted) {
                         // Rollback transaction on error
-                        conn.rollback();
+                        try {
+                            conn.rollback();
+                        } catch (SQLException rollbackEx) {
+                            if (rollbackEx != e) {
+                                e.addSuppressed(rollbackEx);
+                            }
+                        }
                     }
                     notifier.logError("Error processing file " + fileNameWithExtension + ": " + e.getMessage(), e);
                     throw e; // Rethrow to trigger retry
                 } finally {
                     if (transactionStarted) {
                         // Restore auto-commit
-                        conn.setAutoCommit(true);
+                        try {
+                            conn.setAutoCommit(true);
+                        } catch (SQLException resetEx) {
+                            if (primaryException != null) {
+                                if (resetEx != primaryException) {
+                                    primaryException.addSuppressed(resetEx);
+                                }
+                            } else {
+                                logger.warn("Failed to restore auto-commit for file {}: {}", fileNameWithExtension, resetEx.getMessage(), resetEx);
+                            }
+                        }
                     }
                 }
 
